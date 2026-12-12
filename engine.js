@@ -84,7 +84,8 @@ async function downloadModel(id) {
         const timer = setTimeout(() => controller.abort(), 60000);
         try {
           const saved = await cache?.match(key).catch(() => null);
-          const response = saved || await fetch(url, {
+          const response = saved || await fetch(key, {
+            cache: "no-store",
             headers: {Range: "bytes=" + start + "-" + (end - 1)},
             signal: controller.signal,
           });
@@ -93,11 +94,12 @@ async function downloadModel(id) {
           if (part.length !== end - start) throw Error("Incomplete model");
           bytes.set(part, start);
           done += part.length;
-          postMessage({id, progress: Math.floor(100 * done / size)});
+          postMessage({id, events: [], raw: [], progress: Math.floor(100 * done / size)});
           if (!saved) await cache?.put(key, new Response(part)).catch(() => {});
           break;
         } catch (e) {
-          if (attempt >= 2) throw e;
+          if (attempt >= 7) throw Error("Model download interrupted. " + e);
+          postMessage({id, events: [], raw: [], progress: Math.floor(100 * done / size)});
         } finally {
           clearTimeout(timer);
         }
