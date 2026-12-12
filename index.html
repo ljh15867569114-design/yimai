@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>弈脉 · 五子棋数智训练</title>
+    <link rel="modulepreload" href="./assets/index-CXkwOOs3.js"/>
+    <link rel="icon" href="data:,"/>
+    <style>html{background:#080f1b}</style>
+    <script type="module">
+      // Start the app even if this browser blocks service workers.
+      async function isolate(){
+        if (crossOriginIsolated || !('serviceWorker' in navigator) || navigator.serviceWorker.controller) return false;
+        await navigator.serviceWorker.register('./isolation.js',{scope:'./'});
+        await navigator.serviceWorker.ready;
+        if(!navigator.serviceWorker.controller)await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}));
+        return true;
+      }
+      const timeout=new Promise(resolve=>setTimeout(()=>resolve(false),3000));
+      if(await Promise.race([isolate().catch(()=>false),timeout]))location.reload();
+      else await import('./assets/index-CXkwOOs3.js');
+    </script>
+    <link rel="stylesheet" crossorigin href="./assets/index-ZrMZwtYO.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
