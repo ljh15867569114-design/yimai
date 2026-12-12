@@ -67,6 +67,51 @@ function output(line) {
     row = {};
   } else row[k] = v;
 }
+// On Pages, resume interrupted downloads and verify bytes before initializing Emscripten.
+async function downloadModel(id) {
+  const size = 40382641, step = 1048576;
+  const digest = "a4a044c7ca63f9d4b419303c508104a15b3c4cac59e5a5d65e8666ef2189d0ee";
+  const url = new URL("rapfi-single-simd128.data", location.href);
+  const cache = await caches.open("yimai-" + digest).catch(() => null);
+  const bytes = new Uint8Array(size);
+  let cursor = 0, done = 0;
+  async function load() {
+    while (cursor < size) {
+      const start = cursor, end = Math.min(size, cursor += step);
+      const key = url.href + "?part=" + start;
+      for (let attempt = 0; ; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 60000);
+        try {
+          const saved = await cache?.match(key).catch(() => null);
+          const response = saved || await fetch(url, {
+            headers: {Range: "bytes=" + start + "-" + (end - 1)},
+            signal: controller.signal,
+          });
+          if (!saved && response.status !== 206) throw Error("HTTP " + response.status);
+          const part = new Uint8Array(await response.arrayBuffer());
+          if (part.length !== end - start) throw Error("Incomplete model");
+          bytes.set(part, start);
+          done += part.length;
+          postMessage({id, progress: Math.floor(100 * done / size)});
+          if (!saved) await cache?.put(key, new Response(part)).catch(() => {});
+          break;
+        } catch (e) {
+          if (attempt >= 2) throw e;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({length: 8}, load));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (Array.from(hash, n => n.toString(16).padStart(2,"0")).join("") !== digest) {
+    await caches.delete("yimai-" + digest);
+    throw Error("模型校验失败，请重试");
+  }
+  return bytes.buffer;
+}
 onmessage = async ({ data: j }) => {
   counts = {};
   gate = j.gate;
@@ -82,7 +127,10 @@ onmessage = async ({ data: j }) => {
   try {
     if (!engine) {
       importScripts("rapfi-single-simd128.js");
+      const model = location.hostname.endsWith(".github.io") && self.caches
+        ? await downloadModel(j.id) : undefined;
       engine = await Rapfi({
+        getPreloadedPackage: () => model,
         onReceiveStdout: output,
         onReceiveStderr: output,
         onAbort: (r) => {
